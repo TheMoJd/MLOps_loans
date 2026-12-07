@@ -11,8 +11,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import gradio as gr
-from app.model import predict, get_client_ids
-from app.config import THRESHOLD, PORT
+
+from app.config import PORT, THRESHOLD
+from app.model import get_client_ids, predict
 
 
 def predict_ui(client_id: str) -> tuple[str, str, str]:

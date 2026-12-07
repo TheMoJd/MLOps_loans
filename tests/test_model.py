@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from app.config import THRESHOLD, FEATURE_NAMES
+from app.config import FEATURE_NAMES, THRESHOLD
 
 
 class TestModelPredictions:
@@ -160,7 +160,6 @@ class TestInputShapeValidation:
 
     def test_missing_column_raises(self, model, sample_features):
         """Une colonne manquante doit lever une erreur du modele."""
-        import pandas as pd
 
         features_missing = sample_features.drop(columns=["AMT_INCOME_TOTAL"])
         with pytest.raises((ValueError, KeyError, Exception)):
@@ -174,7 +173,6 @@ class TestInputShapeValidation:
 
     def test_empty_dataframe_raises(self, model):
         """Un DataFrame vide doit lever une erreur."""
-        import pandas as pd
 
         empty_df = pd.DataFrame(columns=FEATURE_NAMES)
         with pytest.raises((ValueError, Exception)):

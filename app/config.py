@@ -1,7 +1,7 @@
 """Configuration de l'application de scoring credit."""
 
-import os
 import json
+import os
 
 # Chemins relatifs depuis la racine du projet
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -14,7 +14,7 @@ LOG_DIR = os.path.join(BASE_DIR, "logs")
 LOG_PATH = os.path.join(LOG_DIR, "predictions.jsonl")
 
 # Charger la config du modele
-with open(CONFIG_PATH, "r") as f:
+with open(CONFIG_PATH) as f:
     MODEL_CONFIG = json.load(f)
 
 THRESHOLD = MODEL_CONFIG["threshold"]

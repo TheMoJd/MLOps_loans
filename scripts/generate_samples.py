@@ -7,6 +7,7 @@ Ce script cree :
 """
 
 import os
+
 import pandas as pd
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -21,7 +22,7 @@ def clean_columns(df: pd.DataFrame) -> pd.DataFrame:
 
 def generate_sample_clients(n_samples: int = 500) -> None:
     """Echantillon de clients du test set pour la demo API."""
-    print(f"Chargement de test_preprocessed.csv...")
+    print("Chargement de test_preprocessed.csv...")
     df = pd.read_csv(os.path.join(DATA_DIR, "test_preprocessed.csv"))
     df = clean_columns(df)
 
@@ -34,7 +35,7 @@ def generate_sample_clients(n_samples: int = 500) -> None:
 
 def generate_reference_data(n_samples: int = 5000) -> None:
     """Echantillon du train set comme baseline pour la detection de drift."""
-    print(f"Chargement de train_preprocessed.csv...")
+    print("Chargement de train_preprocessed.csv...")
     df = pd.read_csv(os.path.join(DATA_DIR, "train_preprocessed.csv"))
     df = clean_columns(df)
 

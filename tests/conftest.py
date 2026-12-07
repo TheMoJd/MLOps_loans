@@ -1,10 +1,10 @@
 """Fixtures pytest pour les tests de l'API de scoring."""
 
-import pytest
-import pandas as pd
 import joblib
+import pandas as pd
+import pytest
 
-from app.config import MODEL_PATH, SAMPLE_DATA_PATH, FEATURE_NAMES
+from app.config import FEATURE_NAMES, MODEL_PATH, SAMPLE_DATA_PATH
 
 
 @pytest.fixture(scope="session")

@@ -5,15 +5,16 @@ puis reutilise pour toutes les requetes.
 """
 
 import time
+
+import joblib
 import numpy as np
 import pandas as pd
-import joblib
 
 from app.config import (
+    FEATURE_NAMES,
     MODEL_PATH,
     ONNX_MODEL_PATH,
     SAMPLE_DATA_PATH,
-    FEATURE_NAMES,
     THRESHOLD,
     USE_ONNX,
 )
@@ -71,9 +72,7 @@ def predict(client_id: int) -> tuple[float, str, float]:
 
     if USE_ONNX and _onnx_session is not None:
         input_name = _onnx_session.get_inputs()[0].name
-        result = _onnx_session.run(
-            None, {input_name: features.values.astype(np.float32)}
-        )
+        result = _onnx_session.run(None, {input_name: features.values.astype(np.float32)})
         probability = float(result[1][0][1])
     else:
         probability = float(_model.predict_proba(features)[:, 1][0])

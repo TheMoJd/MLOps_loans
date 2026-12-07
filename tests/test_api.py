@@ -1,7 +1,8 @@
 """Tests d'integration pour l'API de scoring."""
 
 import pytest
-from app.model import predict, get_client_ids
+
+from app.model import get_client_ids, predict
 
 
 class TestPredictFunction:

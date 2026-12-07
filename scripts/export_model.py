@@ -7,9 +7,9 @@ Ce script :
 3. Sauvegarde model.pkl (joblib) et config.json (seuil + features)
 """
 
-import os
-import sys
 import json
+import os
+
 import joblib
 import mlflow
 import pandas as pd
@@ -48,8 +48,7 @@ df_test = pd.read_csv(test_path, nrows=1)
 feature_cols = list(df_test.columns)  # SK_ID_CURR inclus (le modele a ete entraine avec)
 # Nettoyer les noms (meme regex que dans les notebooks)
 feature_names = [
-    pd.Series([c]).str.replace(r"[^A-Za-z0-9_]", "_", regex=True).iloc[0]
-    for c in feature_cols
+    pd.Series([c]).str.replace(r"[^A-Za-z0-9_]", "_", regex=True).iloc[0] for c in feature_cols
 ]
 print(f"Nombre de features : {len(feature_names)}")
 

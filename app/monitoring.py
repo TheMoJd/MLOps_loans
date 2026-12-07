@@ -28,7 +28,7 @@ def load_logs() -> pd.DataFrame:
         return pd.DataFrame()
 
     rows = []
-    with open(LOG_PATH, "r") as f:
+    with open(LOG_PATH) as f:
         for line in f:
             line = line.strip()
             if not line:
@@ -140,12 +140,7 @@ def plot_volume_over_time(df: pd.DataFrame):
     if df.empty:
         return go.Figure().update_layout(title="Aucune donnee disponible")
 
-    df_resampled = (
-        df.set_index("timestamp")
-        .resample("1min")
-        .size()
-        .reset_index(name="count")
-    )
+    df_resampled = df.set_index("timestamp").resample("1min").size().reset_index(name="count")
 
     fig = px.line(
         df_resampled,
@@ -174,9 +169,7 @@ def recent_predictions_table(df: pd.DataFrame) -> pd.DataFrame:
 
     recent = df.sort_values("timestamp", ascending=False).head(20).copy()
     recent["timestamp"] = recent["timestamp"].dt.strftime("%Y-%m-%d %H:%M:%S")
-    return recent[
-        ["timestamp", "client_id", "probability", "decision", "inference_time_ms"]
-    ]
+    return recent[["timestamp", "client_id", "probability", "decision", "inference_time_ms"]]
 
 
 def refresh_dashboard():
