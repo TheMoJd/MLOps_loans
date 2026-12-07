@@ -4,233 +4,141 @@ emoji: 🏦
 colorFrom: blue
 colorTo: green
 sdk: gradio
-sdk_version: "6.10.0"
+sdk_version: "6.32.0"
 python_version: "3.11"
 app_file: app/app.py
 pinned: false
 ---
 
-# Scoring Credit - Pret a Depenser
+# Credit scoring MLOps pipeline
 
-[![CI/CD](https://github.com/TheMoJd/MLOps_loans/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/TheMoJd/MLOps_loans/actions/workflows/ci-cd.yml)
+[![Tests](https://img.shields.io/github/actions/workflow/status/TheMoJd/MLOps_loans/ci-cd.yml?branch=main&label=tests)](https://github.com/TheMoJd/MLOps_loans/actions/workflows/ci-cd.yml)
 [![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/downloads/release/python-3110/)
+[![Ruff](https://img.shields.io/badge/lint-ruff-261230.svg)](https://docs.astral.sh/ruff/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 [![Hugging Face Space](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Space-blue)](https://huggingface.co/spaces/TheMoJd/scoring-credit)
-[![Tests](https://img.shields.io/badge/tests-39%20passing-brightgreen.svg)](./tests)
 
-Modele de scoring credit predisant la probabilite de defaut de remboursement d'un client.
-Projet MLOps complet : du developpement du modele au deploiement en production.
+A LightGBM model that predicts the probability that a loan applicant defaults, served through a
+Gradio app and shipped end to end: experiment tracking, business-driven threshold, ONNX inference,
+drift monitoring, Docker, and continuous deployment to Hugging Face Spaces.
 
-## Demo en ligne
+**Live demo:** [huggingface.co/spaces/TheMoJd/scoring-credit](https://huggingface.co/spaces/TheMoJd/scoring-credit)
 
-L'API est deployee en continu sur **Hugging Face Spaces** via le pipeline CI/CD :
+## Results
 
-> **[huggingface.co/spaces/TheMoJd/scoring-credit](https://huggingface.co/spaces/TheMoJd/scoring-credit)**
+| | Value |
+|---|---|
+| Model | LightGBM, tuned with Optuna (50 trials) |
+| Holdout ROC AUC | **0.7755** |
+| Decision threshold | **0.54**, chosen to minimise a business cost of `10 × FN + FP` |
+| Business cost on holdout | 30,941 |
+| Features | 244 (application data + bureau, previous loans, installments, POS, credit cards) |
+| Inference, single prediction | 3.68 ms (LightGBM) → **0.14 ms** (ONNX Runtime) |
 
-Chaque push sur `main` declenche automatiquement les tests, le build Docker, puis le redeploiement du Space.
+A false negative (a defaulting client who gets the loan) costs ten times a false positive, so the
+threshold is optimised on that asymmetric cost rather than left at 0.5.
+
+### Experiment tracking (MLflow)
+
+Four baselines (logistic regression, random forest, XGBoost, LightGBM) compared on cross-validated
+AUC and business cost, then the tuned LightGBM against its baseline:
+
+![MLflow runs: optimised LightGBM vs baseline](captures/LightBGM_vs_Optimized.PNG)
+
+### Interpretability (SHAP)
+
+![SHAP summary plot](captures/shap_summary.png)
+
+External credit scores (`EXT_SOURCE_*`) dominate, followed by credit amount and repayment history.
+Notebook 05 also explains individual decisions with waterfall plots.
+
+### Monitoring
+
+The production dashboard (`app/monitoring.py`) reads the prediction log and tracks volume, latency
+(p95), score distribution and refusal rate:
+
+![Monitoring dashboard](captures/monitoring_dashboard.png)
+
+Data drift is checked with Evidently (Kolmogorov–Smirnov test per feature). Simulated drift on
+income, age and external scores is detected, while the unchanged sample is not:
+
+![Reference vs drifted distributions](captures/drift_comparison.png)
+
+Every CI run rebuilds the Evidently HTML reports and publishes them as the
+`evidently-drift-reports` artifact of the workflow run.
 
 ## Architecture
 
 ```
-Client (navigateur)
-      |
-      v
- Gradio API (port 7860)  ----->  logs/predictions.jsonl
-      |                                   |
-      v                                   v
- LightGBM / ONNX Runtime         Dashboard monitoring (port 7861)
-      |
-      v
- Score + Decision (ACCORDE / REFUSE)
+                  ┌──────────────── GitHub Actions ─────────────────┐
+ push to main ──▶ │ lint (ruff) · tests (pytest) · drift report     │
+                  │ docker build + smoke test · deploy to HF Space  │
+                  └─────────────────────────────────────────────────┘
+
+ Browser ──▶ Gradio app (app/app.py, :7860) ──▶ LightGBM or ONNX Runtime ──▶ score + decision
+                     │
+                     └──▶ logs/predictions.jsonl ──▶ monitoring dashboard (app/monitoring.py, :7861)
 ```
 
-## Structure du projet
-
 ```
-p6/
-├── app/                         # API Gradio
-│   ├── app.py                   # Interface web de prediction (port 7860)
-│   ├── monitoring.py            # Dashboard de monitoring (port 7861)
-│   ├── model.py                 # Chargement modele + prediction
-│   ├── config.py                # Configuration (seuil, chemins)
-│   └── logger.py                # Logging JSON structure
-├── tests/                       # Tests unitaires et integration (39 tests)
-│   ├── test_model.py            # Tests modele, decision, business, shape
-│   ├── test_api.py              # Tests API + types invalides
-│   └── conftest.py              # Fixtures pytest
-├── model/                       # Artefacts du modele
-│   ├── model.pkl                # LightGBM exporte (~435 KB)
-│   ├── model_optimized.onnx     # Version ONNX optimisee
-│   └── config.json              # Seuil (0.54) + liste des features
-├── data/
-│   ├── sample_clients.csv       # 500 clients pour la demo
-│   └── reference_data.csv       # Baseline pour detection de drift
-├── scripts/                     # Scripts utilitaires
-│   ├── export_model.py          # Export MLflow -> model.pkl
-│   └── generate_samples.py      # Generation des echantillons
-├── notebooks/                   # Analyse et experimentation
-│   ├── 01_eda.ipynb             # Exploration des donnees
-│   ├── 02_preprocessing.ipynb   # Nettoyage et feature engineering
-│   ├── 03_modeling.ipynb        # Entrainement (4 modeles + MLflow)
-│   ├── 04_optimization.ipynb    # Optuna + seuil metier
-│   ├── 05_interpretability.ipynb # SHAP global + local
-│   ├── 06_mlflow_serving.ipynb  # Test du serving MLflow
-│   ├── 07_monitoring.ipynb      # Monitoring + data drift (Evidently)
-│   └── 08_optimization.ipynb    # Profiling + ONNX benchmark
-├── .github/workflows/ci-cd.yml  # Pipeline CI/CD GitHub Actions
-├── Dockerfile                   # Conteneurisation de l'API
-├── requirements.txt             # Dependances Python
-└── README.md
+app/          Gradio app, model loading, JSON logging, monitoring dashboard
+model/        model.pkl (LightGBM), model_optimized.onnx, config.json (threshold, feature list)
+data/         synthetic demo data + the per-feature statistics it is generated from
+scripts/      synthetic data generator, Evidently drift reports, model export, sample builder
+notebooks/    01 EDA → 02 preprocessing → 03 modeling → 04 Optuna → 05 SHAP
+              → 06 MLflow serving → 07 monitoring → 08 inference optimization (profiling, ONNX)
+tests/        39 pytest tests: predictions, threshold logic, API, invalid inputs, input shape
 ```
 
-## Lancer l'API
-
-### En local
+## Getting started
 
 ```bash
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-python -m app.app
+python -m app.app                 # http://localhost:7860
+USE_ONNX=true python -m app.app   # same app on ONNX Runtime
+python -m app.monitoring          # dashboard on http://localhost:7861
 ```
 
-L'interface est accessible sur http://localhost:7860
-
-> Pour executer les notebooks (`notebooks/`), installer en plus les deps dev :
-> `pip install -r requirements-dev.txt` (inclut `jupyter`, `matplotlib`, `seaborn`).
-
-### Avec Docker
+With Docker:
 
 ```bash
 docker build -t scoring-credit .
 docker run -p 7860:7860 scoring-credit
 ```
 
-### Mode ONNX (optimise)
+Development (tests, lint, drift reports, notebooks):
 
 ```bash
-USE_ONNX=true python -m app.app
+pip install -r requirements-dev.txt
+pre-commit install
+pytest
+python scripts/drift_report.py    # writes reports/*.html
 ```
 
-## Reproduire les notebooks 01 → 06 (modeling)
+## Data
 
-Les notebooks d'exploration, preprocessing et entrainement utilisent le dataset
-**Home Credit Default Risk** de Kaggle. Les fichiers bruts (~2.5 GB) ne sont
-volontairement **pas** versionnes dans ce depot :
+The model is trained on the [Home Credit Default Risk](https://www.kaggle.com/c/home-credit-default-risk/data)
+dataset. Its licence does not allow redistribution, so **this repository contains no real client
+data**. The demo, the tests and the CI drift report run on synthetic data:
 
-- Taille incompatible avec GitHub (limite 100 MB/fichier)
-- Licence Kaggle : republication du dataset non autorisee
+- `data/sample_clients.csv` (200 clients) and `data/reference_data.csv` (1,000 rows) have the exact
+  schema the model expects;
+- they are generated by `scripts/make_synthetic_data.py`, which draws each feature independently
+  from marginal statistics (`data/feature_stats.json`: flag rates and 21 quantiles per feature).
 
-Pour rejouer ces notebooks :
+Correlations between features are not preserved, so the synthetic scores illustrate the pipeline,
+not the model's real performance. The figures above come from the real holdout set.
 
-1. Telecharger les donnees depuis la [competition Kaggle](https://www.kaggle.com/c/home-credit-default-risk/data)
-2. Extraire les CSV dans `data/raw/` :
-   ```
-   data/raw/application_train.csv
-   data/raw/bureau.csv
-   data/raw/bureau_balance.csv
-   data/raw/previous_application.csv
-   data/raw/installments_payments.csv
-   data/raw/credit_card_balance.csv
-   data/raw/POS_CASH_balance.csv
-   ```
-3. Lancer les notebooks dans l'ordre `01 -> 02 -> 03 -> ...`
+To rerun the notebooks, download the Kaggle CSV files into `data/raw/` and run them in order.
+Notebooks 02 to 08 read the preprocessed files built by notebook 02, and notebook 06 also needs the
+local MLflow tracking store created by notebooks 03 and 04.
 
-Pour la **demo et les tests**, seuls `data/sample_clients.csv` (deja present)
-et `data/reference_data.csv` (deja present) sont requis. Les notebooks 07 et 08
-tournent sans telechargement supplementaire.
+## Context
 
-## Lancer les tests
-
-```bash
-pytest tests/ -v
-```
-
-39 tests couvrant :
-- **Predictions du modele** : probabilites valides, gestion NaN, valeurs extremes
-- **Logique de decision** : seuil, coherence ACCORDE/REFUSE
-- **API** : fonction predict, client invalide, predictions multiples
-- **Coherence des features** : nombre, noms, absence de TARGET
-- **Types invalides** (`TestInvalidInputTypes`) : str, None, negatif, float, list
-- **Valeurs hors plage metier** (`TestBusinessRangeValues`) : revenu 0 / negatif, credit 0, age impossible, enfants negatifs / absurdes
-- **Validation de la forme** (`TestInputShapeValidation`) : colonne manquante, DataFrame vide, texte dans colonne numerique
-
-## Modele
-
-| Parametre | Valeur |
-|-----------|--------|
-| Algorithme | LightGBM (Gradient Boosting) |
-| AUC holdout | 0.7755 |
-| Seuil de decision | 0.54 |
-| Cout metier | 30 941 (10xFN + FP) |
-| Features | 244 |
-| Optimisation | Optuna (50 trials) |
-
-Le seuil de 0.54 est optimise pour minimiser le cout metier asymetrique :
-un faux negatif (mauvais client predit bon) coute **10x** plus qu'un faux positif.
-
-## Monitoring
-
-Le monitoring se decompose en deux volets complementaires : un **dashboard temps reel** pour la supervision operationnelle, et un **notebook de drift** pour l'analyse statistique.
-
-### 1. Dashboard de monitoring (temps reel)
-
-Le module `app/monitoring.py` expose un dashboard Gradio qui lit en direct le fichier `logs/predictions.jsonl` genere par l'API.
-
-```bash
-python -m app.monitoring
-```
-
-Accessible sur http://localhost:7861 (port different de l'API pour faire tourner les deux en parallele).
-
-Il affiche :
-- **5 KPIs** : nombre total de predictions, latence moyenne, latence p95, taux de refus, clients uniques
-- **4 graphiques interactifs** (plotly) : distribution des scores, distribution de la latence, camembert ACCORDE vs REFUSE, volume dans le temps
-- **Tableau des 20 dernieres predictions**
-- Bouton **Rafraichir** pour recharger les logs a la demande
-
-### 2. Data drift (notebook 07)
-
-Le notebook `07_monitoring.ipynb` contient l'analyse statistique du drift avec Evidently AI :
-- Comparaison reference (train) vs production (test)
-- Simulation de drift controle pour valider la detection
-- Rapports HTML generes dans `reports/`
-
-### Interpreter les rapports Evidently
-
-Les rapports HTML montrent par feature :
-- **Vert** : pas de drift significatif
-- **Rouge** : drift detecte (p-value < 0.05 au test de Kolmogorov-Smirnov)
-
-**Seuil d'alerte** : si > 20% des features montrent du drift, investiguer.
-
-### Stockage des donnees de production
-
-Les logs sont persistes au format **JSONL** (JSON Lines) dans `logs/predictions.jsonl` :
-- Rotation automatique a 10 MB (3 backups conserves)
-- Chaque ligne contient : `timestamp`, `client_id`, `probability`, `decision`, `threshold`, `inference_time_ms`
-- Format ideal pour ingestion ulterieure dans un systeme centralise (Elasticsearch, BigQuery, etc.)
-
-## CI/CD
-
-Le pipeline GitHub Actions (`.github/workflows/ci-cd.yml`) :
-
-1. **Test** : execute `pytest` sur chaque push/PR
-2. **Build** : construit l'image Docker si les tests passent
-3. **Deploy** : deploie sur Hugging Face Spaces (branche main uniquement)
-
-## Stack technique
-
-- **API** : Gradio
-- **ML** : LightGBM, scikit-learn
-- **Optimisation** : ONNX Runtime
-- **Monitoring** : Evidently AI
-- **MLOps** : MLflow (tracking, registry)
-- **CI/CD** : GitHub Actions
-- **Conteneurisation** : Docker
+Built in April 2026 as the MLOps project of an OpenClassrooms machine learning path, for the fictional
+lender "Prêt à dépenser": deploy a credit scoring model with CI/CD and production monitoring.
 
 ## License
 
-Distribue sous licence MIT. Voir [LICENSE](./LICENSE) pour plus de details.
-
-## Auteur
-
-**Moetez JAOUED**  — Projet MLOps OpenClassrooms — Avril 2026
+[MIT](./LICENSE) © Moetez Jaoued

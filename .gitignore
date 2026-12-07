@@ -1,40 +1,33 @@
-enonce.md
-enonce1.md
-enonce2.md
-Enonce.md
-CLAUDE.md
-.claude
-
-# Fichiers personnels lies a la soutenance
-linkedin_post*.md
-soutenance_*.pptx
-*.backup
-
-# Fichiers generes
+# Python
 __pycache__/
 *.pyc
-.ipynb_checkpoints/
-.pytest_cache/
+.venv/
 venv/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
 
-# MLflow — base de donnees et artefacts generes automatiquement
+# MLflow tracking store and artifacts
 *.db
-notebooks/mlruns/
+mlruns/
 
-# Donnees — ne jamais versionner (sauf echantillons)
-data/*.csv
+# Data: never commit the Kaggle dataset or anything derived from it.
+# Only the synthetic demo files built by scripts/make_synthetic_data.py are tracked.
+data/*
+!data/feature_stats.json
 !data/sample_clients.csv
 !data/reference_data.csv
-data/*.zip
 
-# Logs de production (generes par l'API)
+# Generated at runtime
 logs/
-
-# Rapports Evidently (generes par le notebook 07)
 reports/
+.gradio/
 
-# Captures d'ecran
-captures/
-
-# Livrables zippes pour OpenClassrooms
-scoring_credit_*.zip
+# Local notes and course material
+.claude/
+CLAUDE.md
+enonce*.md
+Enonce.md
+*.backup
+*.pptx
+*.zip
