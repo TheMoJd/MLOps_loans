@@ -1,16 +1,24 @@
-# Dependances supplementaires pour le developpement et les notebooks.
-# Volontairement separees de requirements.txt pour garder l'image Docker legere.
-#
-# Installation : uv pip install -r requirements-dev.txt
-# (ou : pip install -r requirements-dev.txt si pip est dispo)
-
+# Development, CI and notebook dependencies (kept out of the Docker image).
+# Install: pip install -r requirements-dev.txt
 -r requirements.txt
 
-# Notebooks
-jupyter>=1.0
-ipykernel>=6.0
-matplotlib>=3.7
-seaborn>=0.12
+# Tests and code quality
+pre-commit==4.7.0
+pytest==9.2.0
+ruff==0.17.6
 
-# Profiling / optimisation (notebook 08)
-# (cProfile est dans la stdlib, rien a installer)
+# Monitoring (Evidently drift reports) and model export (ONNX)
+evidently==0.7.23
+onnxmltools==1.16.0
+skl2onnx==1.20.0
+
+# Notebooks: EDA, modeling, tuning, interpretability, MLflow tracking
+ipykernel==7.4.0
+jupyter==1.1.1
+matplotlib==3.11.2
+missingno==0.5.2
+mlflow==3.18.0
+optuna==5.1.0
+seaborn==0.13.2
+shap==0.54.1
+xgboost==3.4.1

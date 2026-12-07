@@ -1,11 +1,9 @@
-gradio>=4.0
-lightgbm>=4.0
-pandas>=2.0
-numpy>=1.24
-scikit-learn>=1.3
-joblib>=1.3
-evidently>=0.4
-onnxruntime>=1.16
-onnxmltools>=1.12
-skl2onnx>=1.16
-pytest>=7.0
+# Runtime dependencies of the Gradio app (Docker image and Hugging Face Space).
+gradio==6.32.0
+joblib==1.6.0
+lightgbm==4.7.0
+numpy==2.4.6
+onnxruntime==1.32.0
+pandas==2.3.3
+plotly==5.24.1
+scikit-learn==1.8.0
