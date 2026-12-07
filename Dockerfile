@@ -14,7 +14,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app/ ./app/
 COPY model/ ./model/
 COPY data/sample_clients.csv ./data/sample_clients.csv
-COPY data/reference_data.csv ./data/reference_data.csv
 
 # Creer le repertoire de logs
 RUN mkdir -p logs
