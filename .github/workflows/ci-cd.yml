@@ -6,53 +6,107 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install ruff==0.17.6
+      - run: ruff check .
+      - run: ruff format --check .
+
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           lfs: true
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
+          cache: pip
       - name: Install dependencies
-        run: pip install -r requirements.txt
-
+        run: pip install -r requirements.txt pytest==9.2.0
       - name: Run tests
         run: pytest tests/ -v
 
+  drift-report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt evidently==0.7.23
+      - name: Build Evidently drift reports
+        run: python scripts/drift_report.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evidently-drift-reports
+          path: reports/*.html
+          retention-days: 30
+
   build:
-    needs: test
+    needs: [lint, test]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           lfs: true
-
       - name: Build Docker image
         run: docker build -t scoring-credit .
-
-      - name: Verify Docker image
-        run: |
-          docker run --rm scoring-credit python -c "from app.config import THRESHOLD; print(THRESHOLD)"
+      - name: Smoke test the image
+        run: >
+          docker run --rm scoring-credit python -c
+          "from app.model import predict, get_client_ids; print(predict(get_client_ids()[0]))"
 
   deploy:
     needs: build
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      HF_USERNAME: ${{ secrets.HF_USERNAME }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
           lfs: true
 
+      # Push a single snapshot commit of the current tree: the Space only needs
+      # the app, and its git history never has to carry old, heavy files.
       - name: Deploy to Hugging Face Spaces
-        env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
-          git remote add hf https://huggingface.co/spaces/${{ secrets.HF_USERNAME }}/scoring-credit || true
-          git push https://${{ secrets.HF_USERNAME }}:${HF_TOKEN}@huggingface.co/spaces/${{ secrets.HF_USERNAME }}/scoring-credit main --force
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan hf-deploy
+          git commit -q -m "Deploy ${GITHUB_SHA::7} from GitHub"
+          git push --force "https://${HF_USERNAME}:${HF_TOKEN}@huggingface.co/spaces/${HF_USERNAME}/scoring-credit" hf-deploy:main
+
+      - name: Wait for the Space to be running
+        run: |
+          if [ "$HF_USERNAME" = "TheMoJd" ]; then
+            echo "Space owner matches the README link"
+          else
+            echo "::warning::Space owner differs from the README link"
+          fi
+          api="https://huggingface.co/api/spaces/${HF_USERNAME}/scoring-credit"
+          echo "private: $(curl -sf -H "Authorization: Bearer ${HF_TOKEN}" "$api" | jq -r '.private')"
+          for i in $(seq 1 60); do
+            stage=$(curl -sf -H "Authorization: Bearer ${HF_TOKEN}" "$api/runtime" | jq -r '.stage')
+            echo "[$i] stage: $stage"
+            case "$stage" in
+              RUNNING) exit 0 ;;
+              BUILD_ERROR|RUNTIME_ERROR|CONFIG_ERROR) exit 1 ;;
+            esac
+            sleep 15
+          done
+          echo "Space not running after 15 minutes"
+          exit 1
